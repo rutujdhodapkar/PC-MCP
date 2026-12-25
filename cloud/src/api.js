@@ -134,7 +134,7 @@ const server=http.createServer(async(req,res)=>{
   // This is a Google sign-in bootstrap, not an OAuth authorization server for third-party MCP clients. The MCP bearer token is copied manually from the sign-in page.
   if(req.method==='GET'&&url.pathname==='/auth/google/start'){
    if(!googleClientId||!googleClientSecret||!redirectUri)return json(res,503,{error:'google_oauth_not_configured'});
-   const state=id('st_'); const verifier=id(); const oauthRequestId=url.searchParams.get('oauth_request')||null; await put({id:state,pk:state,kind:'oauth_state',verifier,oauthRequestId,createdAt:Date.now()});
+   const state=id('st_'); const verifier=randomBytes(32).toString('base64url'); const oauthRequestId=url.searchParams.get('oauth_request')||null; await put({id:state,pk:state,kind:'oauth_state',verifier,oauthRequestId,createdAt:Date.now()});
    const challenge=pkceChallenge(verifier);
    const target=new URL('https://accounts.google.com/o/oauth2/v2/auth'); target.search=new URLSearchParams({client_id:googleClientId,redirect_uri:redirectUri,response_type:'code',scope:'openid email profile',state,code_challenge:challenge,code_challenge_method:'S256',access_type:'online',prompt:'select_account'}).toString();
    return redirect(res,target.toString());
