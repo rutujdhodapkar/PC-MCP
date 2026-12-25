@@ -1,0 +1,19 @@
+{
+  "name": "fennark-pc-bridge",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "A user-controlled local MCP bridge for Windows AI clients.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dashboard": "node src/dashboard.js",
+    "install:clients": "node src/connect-clients.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.25.0"
+  }
+}
