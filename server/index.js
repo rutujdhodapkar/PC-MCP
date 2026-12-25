@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const MAX_OUTPUT = 30000;
 const localRoot = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Fennark', 'PCBridge');
 const sessionPath = path.join(localRoot, 'session.json');
