@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "name": "fennark-pc-bridge",
+  "version": "0.2.0",
+  "description": "A user-controlled local MCP bridge for Windows AI clients.",
+  "author": "Fennark",
+  "extensions": {
+    "com.openai.interface": {
+      "displayName": "Fennark PC Bridge",
+      "shortDescription": "Inspect your Windows PC",
+      "longDescription": "A local, read-only MCP bridge for system information and safe diagnostics.",
+      "developerName": "Fennark",
+      "category": "Developer tools",
+      "capabilities": [
+        "Connectors"
+      ]
+    }
+  }
+}
