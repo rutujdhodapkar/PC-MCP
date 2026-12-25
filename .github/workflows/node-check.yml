@@ -1,20 +1,28 @@
 name: Validate Node projects
 on:
   push:
-    branches: [main, cloud-mvp]
+    branches: [main, oauth-agent-security]
   pull_request:
     branches: [main]
 jobs:
-  syntax:
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Check cloud API
-        run: node --check cloud/src/api.js
-      - name: Check Windows agent and pairing helper
+          node-version: ${{ matrix.node-version }}
+      - name: Validate cloud API
+        working-directory: cloud
         run: |
-          node --check agent/src/agent.js
-          node --check agent/src/pair.js
+          npm install
+          npm run check
+          npm test
+      - name: Validate Windows agent
+        working-directory: agent
+        run: |
+          npm test
+          npm run check
