@@ -1,25 +1,29 @@
-# Fennark PC Bridge cloud migration
+# Fennark PC Bridge cloud architecture
 
-## Decision record
+## Decisions
+- Azure for Students is the target hosting subscription.
+- The cloud control plane runs on Azure Container Apps.
+- Azure Cosmos DB stores account, device, pairing, command, and audit documents using /pk as the partition key.
+- Windows agent is Node.js/npm first; an EXE can follow after validation.
+- Agents initiate outbound HTTPS only. No inbound PC listener or port forwarding.
+- Commands are pending by default and require a separate authenticated owner approval.
+- One Google identity can own multiple PCs.
 
-- Cloud: Azure, targeting Azure for Students eligibility and quotas.
-- Windows agent: Node.js/npm first; package as an EXE only after behavior is validated.
-- Execution: approval-gated. A requested command must remain pending until a distinct approval action authorizes it.
-- Device connectivity: agent initiates outbound HTTPS; no inbound ports or public PC listener.
-- Identity: one Google identity can own multiple devices.
+## Implemented flow
+1. Google authorization-code + PKCE sign-in creates an eight-hour signed Fennark session token.
+2. The signed-in owner requests a one-time pairing code, valid for five minutes.
+3. A Windows agent redeems the code and receives a per-device random credential once.
+4. Agent heartbeats update device status. It polls for approved commands.
+5. MCP-style tool calls can list devices, request commands, approve/reject pending commands, inspect results, and revoke devices.
+6. The agent runs approved PowerShell as the logged-in Windows user, with a bounded timeout and output cap.
 
-## Components
+## Security boundaries and known limitations
+- Google login is used as upstream identity. The current Fennark token is copied manually from a sign-in page; it is not yet a standard OAuth authorization server for arbitrary MCP clients.
+- The current /mcp endpoint is a minimal HTTP JSON-RPC tool endpoint. Full MCP OAuth discovery, dynamic client registration, redirect/consent flow, SSE/resumable transport, and ChatGPT app registration are not implemented.
+- Device credentials are hashed in Cosmos and can be revoked. There is no automated credential rotation UI yet.
+- Command state changes use Cosmos ETag conditions to reduce duplicate approval/claim races. Further concurrency and failure testing is required.
+- No rate-limit/WAF layer, managed identity/Key Vault integration, security audit, or comprehensive end-to-end tests yet.
+- Do not expose this as a public multi-tenant service until OAuth interoperability and a security review are complete.
 
-1. Google OIDC identity and Fennark account mapping.
-2. Azure Container Apps HTTPS API and MCP Streamable HTTP gateway.
-3. Azure Cosmos DB device/command registry.
-4. Windows npm agent with heartbeat and outbound command polling.
-5. Approval and audit workflow.
-
-## Trust boundaries
-
-Google authentication proves the human identity; it does not itself authorize a device command. Each device has a unique revocable credential. A command request is stored as pending. The approval endpoint must authenticate the owner, verify ownership and expiry, atomically transition pending to approved, and record the approver before the agent can retrieve it. Device agents execute as the signed-in Windows user, never SYSTEM by default.
-
-## Current status
-
-The `cloud/` API and `agent/` process are initial scaffolding. The API currently supports device-authenticated heartbeats, approved-command polling, and result submission. Device pairing, user authentication, command creation/approval, and remote MCP OAuth are not yet implemented. Therefore this is not yet safe to deploy as a user-facing service or connect to ChatGPT.
+## Deployment
+See cloud/README.md and docs/manual-env-setup.md. Azure quotas and service availability vary by region and subscription.
