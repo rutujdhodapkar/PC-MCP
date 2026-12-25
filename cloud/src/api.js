@@ -29,7 +29,7 @@ const bodyOf = req => new Promise((resolve,reject) => {
 const hash = s => createHash('sha256').update(String(s)).digest('hex');
 const eq = (a,b) => { const x=Buffer.from(String(a||'')), y=Buffer.from(String(b||'')); return x.length===y.length && timingSafeEqual(x,y); };
 const id = (prefix='') => prefix+randomBytes(18).toString('base64url');
-const tokenFor = (payload, ttl=3600*8) => { const p=Buffer.from(JSON.stringify({...payload,iat:Date.now(),exp:Date.now()+ttl*1000})).toString('base64url'); const sig=createHmac('sha256',sessionKey).update(p).digest('base64url'); return p+'.'+sig; };
+const tokenFor = (payload, ttl=3600*8) => { const p=Buffer.from(JSON.stringify({...payload,jti:id('tok_'),iat:Date.now(),exp:Date.now()+ttl*1000})).toString('base64url'); const sig=createHmac('sha256',sessionKey).update(p).digest('base64url'); return p+'.'+sig; };
 const verifyToken = token => { try { const [p,s]=String(token).split('.'); const expected=createHmac('sha256',sessionKey).update(p).digest('base64url'); if(!eq(s,expected)) return null; const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null; } catch{return null;} };
 const cookie = req => Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(Boolean).map(v=>{const i=v.indexOf('=');return [v.slice(0,i),decodeURIComponent(v.slice(i+1))];}));
 const bodyText = req => new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>maxBody){reject(Object.assign(new Error('body_too_large'),{status:413}));req.destroy();}});req.on('end',()=>resolve(raw));req.on('error',reject);});
@@ -44,7 +44,7 @@ const deviceAuth = async req => {
  const d=await read(deviceId,deviceId);
  return d?.kind==='device'&&!d.revokedAt&&eq(d.tokenHash,hash(token))?d:null;
 };
-const requireUser = req => { const u=userOf(req); return u?.sub?u:null; };
+const requireUser = async req => { const token=bearer(req),u=verifyToken(token); if(!u?.sub)return null; if(u.jti){const revokedId='rev_'+hash(token);if(await read(revokedId,revokedId))return null;}return u; };
 const ownerDevice = async (deviceId, user) => { const d=await read(deviceId,deviceId); return d?.kind==='device'&&d.ownerId===user.sub&&!d.revokedAt?d:null; };
 const audit = async (ownerId, action, detail={}) => put({id:id('audit_'),pk:ownerId,kind:'audit',ownerId,action,detail,at:new Date().toISOString()});
 const tools = [
@@ -87,7 +87,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&url.pathname==='/healthz')return json(res,200,{ok:true,service:'fennark-pc-bridge'});
   if(req.method==='OPTIONS')return res.writeHead(204,{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type,mcp-protocol-version'}).end();
   if(req.method==='GET'&&url.pathname==='/.well-known/oauth-authorization-server')return json(res,200,{issuer:publicBase,authorization_endpoint:publicBase+'/oauth/authorize',token_endpoint:publicBase+'/oauth/token',registration_endpoint:publicBase+'/oauth/register',revocation_endpoint:publicBase+'/oauth/revoke',response_types_supported:['code'],grant_types_supported:['authorization_code'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],scopes_supported:['pc:read','pc:command','pc:admin']});
-  if(req.method==='GET'&&url.pathname==='/.well-known/oauth-protected-resource')return json(res,200,{resource:publicBase+'/mcp',authorization_servers:[publicBase],bearer_methods_supported:['header'],scopes_supported:['pc:read','pc:command','pc:admin']});
+  if(req.method==='GET'&&(url.pathname==='/.well-known/oauth-protected-resource'||url.pathname==='/.well-known/oauth-protected-resource/mcp'))return json(res,200,{resource:publicBase+'/mcp',authorization_servers:[publicBase],bearer_methods_supported:['header'],scopes_supported:['pc:read','pc:command','pc:admin']});
   if(req.method==='POST'&&url.pathname==='/oauth/register'){
    const b=await bodyOf(req),uris=b.redirect_uris;
    if(!Array.isArray(uris)||uris.length<1||uris.length>10||uris.some(x=>typeof x!=='string'||!validRedirect(x)))return json(res,400,{error:'invalid_redirect_uri'});
@@ -128,7 +128,7 @@ const server=http.createServer(async(req,res)=>{
    return json(res,200,{access_token:access,token_type:'Bearer',expires_in:3600,scope:doc.scope.join(' ')});
   }
   if(req.method==='POST'&&url.pathname==='/oauth/revoke'){
-   const p=new URLSearchParams(await bodyText(req)),t=verifyToken(p.get('token')||'');if(t?.sub)await audit(t.sub,'oauth_token_revoked',{clientId:t.client_id||null});return json(res,200,{});
+   const p=new URLSearchParams(await bodyText(req)),t=verifyToken(p.get('token')||'');if(t?.sub){const token=p.get('token')||'',revokedId='rev_'+hash(token);await put({id:revokedId,pk:revokedId,kind:'revoked_token',sub:t.sub,revokedAt:new Date().toISOString(),expiresAt:t.exp});await audit(t.sub,'oauth_token_revoked',{clientId:t.client_id||null});}return json(res,200,{});
   }
   // This is a Google sign-in bootstrap, not an OAuth authorization server for third-party MCP clients. The MCP bearer token is copied manually from the sign-in page.
   if(req.method==='GET'&&url.pathname==='/auth/google/start'){
@@ -155,7 +155,7 @@ const server=http.createServer(async(req,res)=>{
    return res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Fennark sign-in</title><h2>Fennark sign-in successful</h2><p>Your browser session is authenticated. MCP clients should use the OAuth authorization flow.</p>');
   }
   if(req.method==='POST'&&url.pathname==='/v1/device-pair-codes'){
-   const user=requireUser(req); if(!user)return json(res,401,{error:'unauthorized'});
+   const user=await requireUser(req); if(!user)return json(res,401,{error:'unauthorized'});
    const code=randomBytes(6).toString('hex').toUpperCase(); await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
    return json(res,201,{code,expiresInSeconds:300,instructions:'Run the agent with this one-time code; it expires in five minutes.'});
   }
