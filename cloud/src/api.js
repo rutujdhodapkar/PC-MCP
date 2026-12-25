@@ -79,7 +79,7 @@ const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url||'/', 'http://localhost');
   if(req.method==='GET'&&url.pathname==='/healthz')return json(res,200,{ok:true,service:'fennark-pc-bridge'});
-  if(req.method==='GET'&&url.pathname==='/.well-known/oauth-authorization-server')return json(res,200,{issuer:publicBase,authorization_endpoint:publicBase+'/auth/google/start',token_endpoint:publicBase+'/auth/token',response_types_supported:['code'],grant_types_supported:['authorization_code'],code_challenge_methods_supported:['S256'],scopes_supported:['openid','email','profile']});
+  // This is a Google sign-in bootstrap, not an OAuth authorization server for third-party MCP clients. The MCP bearer token is copied manually from the sign-in page.
   if(req.method==='GET'&&url.pathname==='/auth/google/start'){
    if(!googleClientId||!googleClientSecret||!redirectUri)return json(res,503,{error:'google_oauth_not_configured'});
    const state=id('st_'); const verifier=id(); await put({id:state,pk:state,kind:'oauth_state',verifier,createdAt:Date.now()});
@@ -112,7 +112,7 @@ const server=http.createServer(async(req,res)=>{
    if(!pair||pair.kind!=='pair_code'||pair.used||pair.expiresAt<Date.now())return json(res,400,{error:'pair_code_invalid_or_expired'});
    const deviceId=id('pc_'),deviceToken=randomBytes(32).toString('base64url');
    const device={id:deviceId,pk:deviceId,kind:'device',deviceId,ownerId:pair.ownerId,tokenHash:hash(deviceToken),name:String(body.hostname||'Windows PC').slice(0,128),machine:{hostname:String(body.hostname||'unknown').slice(0,128),platform:'win32',agentVersion:String(body.agentVersion||'0.1.0')},createdAt:new Date().toISOString(),status:'offline'};
-   await put({...pair,used:true}); await put(device);
+   try { await container.item(pair.id,pair.pk).replace({...pair,used:true},{accessCondition:{type:'IfMatch',condition:pair._etag}}); } catch { return json(res,409,{error:'pair_code_already_used'}); } await put(device);
    return json(res,201,{deviceId,deviceToken,gatewayUrl:publicBase,warning:'Store this token securely. It is shown only once.'});
   }
   if(req.method==='POST'&&url.pathname.startsWith('/v1/agent/')){
@@ -124,7 +124,7 @@ const server=http.createServer(async(req,res)=>{
    if(url.pathname==='/v1/agent/next-command'){
     const q={query:'SELECT TOP 1 * FROM c WHERE c.kind=@kind AND c.deviceId=@deviceId AND c.status=@status AND c.expiresAt>@now ORDER BY c.createdAt',parameters:[{name:'@kind',value:'command'},{name:'@deviceId',value:device.id},{name:'@status',value:'approved'},{name:'@now',value:new Date().toISOString()}]};
     const {resources=[]}=await container.items.query(q,{partitionKey:device.id}).fetchAll(); const command=resources[0]; if(!command)return json(res,200,{command:null});
-    const claimed={...command,status:'running',startedAt:new Date().toISOString()}; await container.item(command.id,device.id).replace(claimed,{accessCondition:{type:'IfMatch',condition:command._etag}});
+    const claimed={...command,status:'running',startedAt:new Date().toISOString()}; try { await container.item(command.id,device.id).replace(claimed,{accessCondition:{type:'IfMatch',condition:command._etag}}); } catch(e) { if(e.code===412)return json(res,200,{command:null}); throw e; }
     return json(res,200,{command:{id:command.id,command:command.command,timeoutSeconds:command.timeoutSeconds}});
    }
    const match=url.pathname.match(/^\/v1\/agent\/commands\/([A-Za-z0-9_-]+)\/result$/);
