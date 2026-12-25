@@ -1,75 +1,47 @@
 # Fennark PC Bridge
 
-A Windows-first, terminal-operated MCP bridge. One local server can be registered with multiple compatible AI clients. The setup is idempotent: re-running the installer or a connection command updates the existing \`fennark-pc-bridge\` entry instead of adding duplicates.
+A local, single-PC, agent-agnostic MCP server for Windows. It uses standard MCP over stdio; connect it to any compatible MCP client without creating a Fennark account or using a cloud service.
 
-## One-command install (CMD)
+## Install
 
-Open **Command Prompt (CMD)** and run:
+Open PowerShell:
 
-\`\`\`cmd
-node --input-type=module -e "const r=await fetch('https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.js');if(!r.ok)throw Error('HTTP '+r.status);const fs=await import('node:fs');fs.writeFileSync('fennark-install.js',await r.text());await import('./fennark-install.js')"
-\`\`\`
+```powershell
+irm https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.ps1 | iex
+```
 
-Requirements: Windows 10/11 x64 or ARM64, Node.js 20+, and Git for Windows.
+Requirements: Windows 10/11, Node.js 20+, and Git for Windows.
 
-The Node.js installer:
-- Clones or fast-forward updates this repository under \`%LOCALAPPDATA%\\Fennark\\PCBridge\`.
-- Installs Node dependencies and attempts compatible npm security fixes.
-- Downloads the official OpenAI \`tunnel-client\` Windows release and verifies its SHA-256 digest against GitHub release metadata.
-- Registers Claude Desktop and Cursor without overwriting unrelated MCP servers.
-- Removes the old v0.2 browser-dashboard scheduled task.
-- Adds the \`fennark\` command to the current user's PATH.
+The installer updates the local repository under `%LOCALAPPDATA%\Fennark\PCBridge`, installs dependencies, and does not modify any AI client's configuration.
 
-No browser is opened. There is no browser dashboard. The interface is a terminal menu.
-
-## Terminal control center
+## Connect any MCP-compatible client
 
 Run:
 
-\`\`\`cmd
-fennark
-\`\`\`
+```powershell
+fennark connect --manual
+```
 
-Menu options:
-1. Repair/register Claude Desktop and Cursor.
-2. Connect ChatGPT through OpenAI Secure MCP Tunnel.
-3. Register any other MCP-compatible local client by supplying its MCP JSON config path.
-4. Show connection status.
+Copy the generated standard MCP server entry into the configuration of your chosen client. The server uses local stdio; there is no cloud relay, account, OAuth, tunnel, or agent-specific integration.
 
-CLI commands also work directly:
+## Run and inspect
 
-\`\`\`cmd
-fennark connect local
-fennark connect chatgpt
-fennark connect custom
-fennark --version
-\`\`\`
+```powershell
+fennark start
+fennark status
+```
 
-## ChatGPT connection
+## MCP tools
 
-ChatGPT cloud clients cannot connect to a private \`127.0.0.1\` process directly. Fennark uses OpenAI's official Secure MCP Tunnel, which keeps the MCP server local and uses an outbound-only tunnel client.
+- `pc_status` — basic local machine information.
+- `pc_list_processes` — list running processes.
+- `pc_run_safe_diagnostic` — run a small set of allowlisted read-only diagnostics.
+- `pc_terminal_run` — execute PowerShell commands as the current Windows user, with an optional working directory and a timeout of up to 120 seconds.
 
-Prerequisites:
-- Create a tunnel in OpenAI Platform > Settings > Organization > Tunnels.
-- Create a runtime API key scoped to Tunnels Read + Use.
-- Ensure the tunnel is associated with the intended ChatGPT workspace and Platform organization.
+## Terminal access and security
 
-Then run \`fennark\`, choose option 2, and enter the tunnel ID and runtime key. The key is requested with hidden input and is not written to Fennark settings. The tunnel ID and profile metadata are stored locally. The tunnel runs in the foreground; keep that terminal open while ChatGPT needs the PC.
+`pc_terminal_run` is intentionally powerful. It can change or delete files, install software, alter Windows settings, and access resources available to the current Windows account. It runs locally, non-interactively, and does not automatically request administrator elevation. Windows/UAC permissions still apply.
 
-Create the ChatGPT connector **once**: Plugins > + > Add custom MCP server > Connection: Tunnel > enter the same tunnel ID. Complete the risk review and install the connector. Future Fennark runs reuse the existing tunnel profile; you do not add the connector again. ChatGPT custom MCP access remains subject to account/workspace eligibility and permissions.
+Only connect a trusted MCP client. Review commands before approving them in your AI client where possible. Do not expose this local server through an unauthenticated network listener. Fennark does not implement a separate security boundary around commands issued by a client that you have already authorized to connect.
 
-Official setup guide: https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
-
-## Other MCP clients
-
-Claude Desktop and Cursor use local STDIO MCP configuration. For another MCP-compatible desktop client that supports the standard \`mcpServers\` JSON shape, choose option 3 and enter its config file path. The updater changes only the \`fennark-pc-bridge\` entry and preserves other entries.
-
-## Tools currently exposed
-
-- \`pc_status\`: local machine details.
-- \`pc_list_processes\`: process listing.
-- \`pc_run_safe_diagnostic\`: exact allowlisted, read-only Windows diagnostics.
-
-## Security boundary
-
-This release is read-only. It does not expose arbitrary shell execution, file writes, process termination, public network listeners, or silent administrator access. The ChatGPT tunnel uses the official OpenAI tunnel client; Fennark does not implement its own tunnel protocol. Never paste an admin key into the runtime-key prompt.
+Output is capped at 30,000 characters and each command has a configurable timeout (1–120 seconds). Long-running interactive terminal sessions are not supported in this version.
