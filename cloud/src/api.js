@@ -120,7 +120,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='POST'&&url.pathname.startsWith('/v1/agent/')){
    const device=await deviceAuth(req); if(!device)return json(res,401,{error:'unauthorized_device'});
    if(url.pathname==='/v1/agent/heartbeat'){
-    const b=await bodyOf(req),now=new Date().toISOString(); await container.item(device.id,device.id).replace({...device,lastSeenAt:now,status:'online',machine:{hostname:String(b.hostname||device.name).slice(0,128),platform:String(b.platform||'win32').slice(0,32),agentVersion:String(b.agentVersion||'unknown').slice(0,32)}});
+    const b=await bodyOf(req),now=new Date().toISOString(); try { await container.item(device.id,device.id).replace({...device,lastSeenAt:now,status:'online',machine:{hostname:String(b.hostname||device.name).slice(0,128),platform:String(b.platform||'win32').slice(0,32),agentVersion:String(b.agentVersion||'unknown').slice(0,32)}},{accessCondition:{type:'IfMatch',condition:device._etag}}); } catch(e) { if(e.code===412)return json(res,401,{error:'device_revoked_or_changed'}); throw e; }
     return json(res,200,{ok:true,serverTime:now});
    }
    if(url.pathname==='/v1/agent/next-command'){
