@@ -1,6 +1,6 @@
 {
   "name": "fennark-pc-bridge",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "A local-only, single-PC, session-gated MCP bridge for Windows.",
