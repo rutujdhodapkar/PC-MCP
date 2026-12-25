@@ -23,7 +23,7 @@ function status() {
   let active = false;
   try {
     const s = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    active = Date.now() - s.heartbeat < 10000 && isPidAlive(s.pid);
+    active = Date.now() - s.heartbeat < 10000;
   } catch {}
   console.log('Fennark PC Bridge');
   console.log('Version: ' + VERSION);
@@ -150,7 +150,7 @@ function usage() {
   console.log('  fennark status            Show local session status');
 }
 const [command, option] = process.argv.slice(2);
-if (option === '--session-host') {
+if (command === '--session-host') {
   await sessionHost();
 } else if (command === 'start') {
   elevate();
