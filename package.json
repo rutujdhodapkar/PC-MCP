@@ -1,12 +1,10 @@
 {
   "name": "fennark-pc-bridge",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "A local, single-PC, agent-agnostic MCP bridge for Windows.",
-  "engines": {
-    "node": ">=20"
-  },
+  "description": "A local-only, single-PC, session-gated MCP bridge for Windows.",
+  "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server/index.js",
     "cli": "node src/cli.js",
