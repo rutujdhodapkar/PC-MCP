@@ -13,13 +13,15 @@ const isWin = process.platform === 'win32';
 
 function run(command, args, options = {}) {
   console.log('\n[FENNARK] ' + command + ' ' + args.join(' '));
-  // npm and other Windows CLI shims are .cmd files; spawnSync cannot launch them directly.
-  const executable = isWin && command === 'npm' ? 'cmd.exe' : command;
-  const actualArgs = isWin && command === 'npm'
-    ? ['/d', '/s', '/c', 'npm ' + args.map(x => '"' + String(x).replace(/"/g, '\\"') + '"').join(' ')]
-    : args;
-  const result = spawnSync(executable, actualArgs, { stdio: 'inherit', ...options });
-  if (result.error) throw result.error;
+  let result;
+  if (command === 'npm' && process.platform === 'win32') {
+    const comspec = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
+    const commandLine = 'npm.cmd ' + args.map(x => '"' + String(x).replace(/"/g, '\\"') + '"').join(' ');
+    result = spawnSync(comspec, ['/d', '/s', '/c', commandLine], { stdio: 'inherit', ...options });
+  } else {
+    result = spawnSync(command, args, { stdio: 'inherit', ...options });
+  }
+  if (result.error) throw new Error('Could not launch ' + command + ': ' + result.error.message);
   if (result.status !== 0) throw new Error(command + ' exited with code ' + result.status);
 }
 function commandExists(command) {
@@ -100,9 +102,9 @@ async function main() {
   }
   run('npm', ['install', '--omit=dev'], { cwd: ROOT });
   console.log('\n[FENNARK] Applying compatible dependency security fixes...');
-  const fix = spawnSync('npm', ['audit', 'fix', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
-  if (fix.error) throw fix.error;
-  const audit = spawnSync('npm', ['audit', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
+  const fix = spawnSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', 'npm.cmd audit fix --omit=dev'], { cwd: ROOT, stdio: 'inherit' });
+  if (fix.error) throw new Error('Could not launch npm audit fix: ' + fix.error.message);
+  const audit = spawnSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', 'npm.cmd audit --omit=dev'], { cwd: ROOT, stdio: 'inherit' });
   if (audit.status !== 0) console.warn('[FENNARK] npm audit still reports advisories. Review them before production use.');
   await installTunnelClient();
   run('npm', ['run', 'install:clients'], { cwd: ROOT });
