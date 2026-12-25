@@ -1,46 +1,59 @@
-# Fennark PC Bridge — Azure cloud MVP
+# Fennark PC Bridge — cloud implementation
 
-This directory is the first cloud-control-plane implementation track. It does not replace the existing local STDIO bridge yet.
+Azure-hosted control plane plus an outbound-only Windows Node.js agent.
 
-## Selected architecture
+## Implemented in this branch
 
-- Azure Container Apps: HTTPS control-plane/API and, in the next milestone, remote MCP Streamable HTTP endpoint.
-- Azure Cosmos DB for NoSQL: device registry, heartbeats, and command records.
-- Google OpenID Connect: human identity. The production OAuth authorization-code flow and ChatGPT-compatible OAuth discovery are a separate required milestone.
-- Windows Node.js agent: outbound HTTPS polling only; no inbound listener.
-- Command policy: commands are queued as **pending** and cannot execute until an authenticated user explicitly approves them.
+- Google sign-in using authorization code + PKCE, with verified Google user profile.
+- Fennark bearer session token (8-hour expiry).
+- One account can pair multiple Windows PCs using short-lived one-time pairing codes.
+- Per-device random credential; only its SHA-256 hash is stored in Cosmos DB.
+- Heartbeats and online/offline status.
+- HTTP JSON-RPC endpoint at POST /mcp with tools to list devices, request commands, approve/reject commands, and retrieve results.
+- Commands remain pending until explicit owner approval.
+- Windows agent polls over outbound HTTPS and runs approved PowerShell as the current user, with timeout/output caps.
+- Azure Bicep baseline and deployment helper.
 
-## Current implementation boundary
+## Important integration boundary
 
-The first commit establishes the cloud deployment shape and Windows agent contract. It is not a production-ready public plugin yet. In particular, do not publish a gateway until Google OAuth, account/device ownership, token rotation, rate limits, audit retention, and MCP OAuth interoperability are completed and tested.
+The /mcp endpoint currently uses a manually copied Fennark bearer token obtained from Google sign-in. It is a minimal HTTP JSON-RPC/MCP tool endpoint, not a complete interoperable OAuth authorization server. Standard MCP OAuth discovery, dynamic client registration, consent/redirect handling for third-party clients, SSE/resumable transport, and ChatGPT app registration remain to be completed before claiming one-click ChatGPT compatibility. Do not expose this as a public multi-tenant service until that work and a security review are complete.
 
-## Device agent configuration
+## Deploy to Azure
 
-The agent expects:
-- `FENNARK_GATEWAY_URL`: HTTPS base URL of the deployed API.
-- `FENNARK_DEVICE_ID`: device ID issued during pairing.
-- `FENNARK_DEVICE_TOKEN`: per-device secret. Store it in the user's protected local configuration; never commit it or print it.
+Use an Azure for Students subscription, install Azure CLI, and run:
+    az login
+    az account list -o table
+    az account set --subscription "<subscription-id>"
+    .\cloud\deploy.ps1 -ResourceGroup "fennark-rg" -Location "centralindia" -CosmosAccountName "<globally-unique-cosmos-name>"
 
-Run:
-```powershell
-$env:FENNARK_GATEWAY_URL = "https://YOUR-APP.azurecontainerapps.io"
-$env:FENNARK_DEVICE_ID = "device-id"
-$env:FENNARK_DEVICE_TOKEN = "device-secret"
-npm run agent
-```
+The script builds/deploys the cloud folder to Container Apps, prompts for Google OAuth credentials and the session signing key, and stores secrets as Container App secrets. The Google OAuth Web client must allow the printed callback URL. Azure student quotas and regional service availability can block provisioning.
 
-The agent reports a heartbeat and polls for approved work. It rejects malformed messages, executes PowerShell as the logged-in user, applies a hard timeout/output cap, and returns results over HTTPS.
+## Pair a Windows PC
 
-## Azure provisioning
+1. Sign in at https://YOUR_APP/auth/google/start; copy the returned bearer token privately.
+2. Request a one-time pairing code:
+    $headers = @{ Authorization = "Bearer YOUR_SESSION_TOKEN" }
+    $pair = Invoke-RestMethod -Method Post -Uri "https://YOUR_APP/v1/device-pair-codes" -Headers $headers
+    $pair.code
+3. In the repository root, set the gateway and one-time code manually:
+    $env:FENNARK_GATEWAY_URL = "https://YOUR_APP"
+    $env:FENNARK_PAIR_CODE = "CODE_FROM_STEP_2"
+    npm --prefix .\agent run pair
+4. Pairing prints the device ID and secret once. Set them manually:
+    $env:FENNARK_DEVICE_ID = "DEVICE_ID"
+    $env:FENNARK_DEVICE_TOKEN = "DEVICE_TOKEN"
+    npm --prefix .\agent run agent
 
-The Bicep template creates the baseline Container Apps environment, Cosmos DB account/database/container, and Log Analytics workspace. It deliberately does not create Google OAuth credentials or put secrets in source control. Configure secrets through Azure Key Vault / Container Apps secret references before deployment.
+Keep these secrets private. The agent has no inbound listener and runs under the logged-in user. It does not auto-start yet.
 
-## Next milestones
+## MCP endpoint
 
-1. Google OAuth authorization-code flow, account linking, device pairing, revocation, and refresh-token handling.
-2. MCP Streamable HTTP endpoint with OAuth authorization server metadata compatible with supported ChatGPT clients.
-3. Cosmos-backed MCP tools: list devices, inspect status, request command, approve/reject command, fetch result.
-4. Hardened command approval UI, replay protection, per-device identity, audit trail, and integration tests.
-5. Windows installer and auto-start lifecycle after the npm agent is validated.
+- URL: https://YOUR_APP/mcp
+- Authentication: Authorization: Bearer YOUR_FENNARK_SESSION_TOKEN
+- Tools: pc_list_devices, pc_request_command, pc_approve_command, pc_reject_command, pc_get_command.
 
-Never expose a PC inbound port. Never run the agent as SYSTEM by default. Never treat UAC as approval for arbitrary remote commands.
+A command request does not execute. Call pc_approve_command as a separate action. The agent only receives approved commands.
+
+## Validation
+
+GitHub Actions checks JavaScript syntax on push and pull request. Before production, add end-to-end Cosmos tests, concurrency/race tests, OAuth security tests, rate limiting, device revocation UI/API, token rotation, retention controls, and an independent security review.
