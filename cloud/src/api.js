@@ -48,14 +48,14 @@ const tools = [
  {name:'pc_request_command',description:'Create a PowerShell command request. It remains pending until the account owner explicitly approves it.',inputSchema:{type:'object',properties:{deviceId:{type:'string'},command:{type:'string'},timeoutSeconds:{type:'integer',minimum:1,maximum:120}},required:['deviceId','command'],additionalProperties:false}},
  {name:'pc_approve_command',description:'Explicitly approve a pending command for a PC. Approval authorizes execution on that PC as its logged-in Windows user.',inputSchema:{type:'object',properties:{commandId:{type:'string'},deviceId:{type:'string'}},required:['commandId','deviceId'],additionalProperties:false}},
  {name:'pc_reject_command',description:'Reject a pending command.',inputSchema:{type:'object',properties:{commandId:{type:'string'},deviceId:{type:'string'}},required:['commandId','deviceId'],additionalProperties:false}},
- {name:'pc_get_command',description:'Get the status and output of a command belonging to your PC.',inputSchema:{type:'object',properties:{commandId:{type:'string'},deviceId:{type:'string'}},required:['commandId','deviceId'],additionalProperties:false}}
+ {name:'pc_get_command',description:'Get the status and output of a command belonging to your PC.',inputSchema:{type:'object',properties:{commandId:{type:'string'},deviceId:{type:'string'}},required:['commandId','deviceId'],additionalProperties:false}},\n {name:'pc_revoke_device',description:'Immediately revoke a linked PC credential so that PC can no longer heartbeat or receive commands.',inputSchema:{type:'object',properties:{deviceId:{type:'string'}},required:['deviceId'],additionalProperties:false}}
 ];
 async function callTool(name,args,user){
  if(name==='pc_list_devices'){
   const {resources=[]}=await container.items.query({query:'SELECT * FROM c WHERE c.kind = @kind AND c.ownerId = @owner',parameters:[{name:'@kind',value:'device'},{name:'@owner',value:user.sub}]}).fetchAll();
   return resources.map(d=>({deviceId:d.id,name:d.name||d.machine?.hostname||d.id,status:d.lastSeenAt&&Date.now()-Date.parse(d.lastSeenAt)<45000?'online':'offline',lastSeenAt:d.lastSeenAt||null,machine:d.machine||null,revoked:Boolean(d.revokedAt)}));
  }
- const deviceId=String(args.deviceId||''); const device=await ownerDevice(deviceId,user); if(!device)throw Object.assign(new Error('device_not_found'),{status:404});
+ const deviceId=String(args.deviceId||''); const device=await ownerDevice(deviceId,user); if(!device)throw Object.assign(new Error('device_not_found'),{status:404});\n if(name==='pc_revoke_device'){await container.item(device.id,device.id).replace({...device,revokedAt:new Date().toISOString(),status:'revoked'});await audit(user.sub,'device_revoked',{deviceId});return {deviceId,status:'revoked'};}
  if(name==='pc_request_command'){
   const command=String(args.command||''); if(!command.trim()||command.length>12000)throw Object.assign(new Error('command_length_invalid'),{status:400});
   const doc={id:id('cmd_'),pk:deviceId,kind:'command',deviceId,ownerId:user.sub,command,status:'pending',timeoutSeconds:Math.min(120,Math.max(1,Number(args.timeoutSeconds)||30)),createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()};
@@ -66,11 +66,11 @@ async function callTool(name,args,user){
  if(name==='pc_approve_command'){
   if(command.status!=='pending'||Date.parse(command.expiresAt)<Date.now())throw Object.assign(new Error('command_not_approvable'),{status:409});
   const next={...command,status:'approved',approvedAt:new Date().toISOString(),approvedBy:user.sub};
-  await container.item(command.id,deviceId).replace(next); await audit(user.sub,'command_approved',{deviceId,commandId:command.id}); return {commandId:command.id,status:'approved'};
+  try{await container.item(command.id,deviceId).replace(next,{accessCondition:{type:'IfMatch',condition:command._etag}});}catch(e){if(e.code===412)throw Object.assign(new Error('command_state_changed'),{status:409});throw e;} await audit(user.sub,'command_approved',{deviceId,commandId:command.id}); return {commandId:command.id,status:'approved'};
  }
  if(name==='pc_reject_command'){
   if(command.status!=='pending')throw Object.assign(new Error('command_not_rejectable'),{status:409});
-  await container.item(command.id,deviceId).replace({...command,status:'rejected',rejectedAt:new Date().toISOString()}); await audit(user.sub,'command_rejected',{deviceId,commandId:command.id}); return {commandId:command.id,status:'rejected'};
+  try{await container.item(command.id,deviceId).replace({...command,status:'rejected',rejectedAt:new Date().toISOString()},{accessCondition:{type:'IfMatch',condition:command._etag}});}catch(e){if(e.code===412)throw Object.assign(new Error('command_state_changed'),{status:409});throw e;} await audit(user.sub,'command_rejected',{deviceId,commandId:command.id}); return {commandId:command.id,status:'rejected'};
  }
  if(name==='pc_get_command')return {commandId:command.id,status:command.status,createdAt:command.createdAt,completedAt:command.completedAt||null,result:command.result||null};
  throw Object.assign(new Error('unknown_tool'),{status:404});
@@ -104,7 +104,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.method==='POST'&&url.pathname==='/v1/device-pair-codes'){
    const user=requireUser(req); if(!user)return json(res,401,{error:'unauthorized'});
-   const code=randomBytes(4).toString('hex').toUpperCase(); await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
+   const code=randomBytes(6).toString('hex').toUpperCase(); await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
    return json(res,201,{code,expiresInSeconds:300,instructions:'Run the agent with this one-time code; it expires in five minutes.'});
   }
   if(req.method==='POST'&&url.pathname==='/v1/agent/pair'){
