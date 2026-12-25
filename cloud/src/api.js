@@ -44,6 +44,7 @@ const deviceAuth = async req => {
  const d=await read(deviceId,deviceId);
  return d?.kind==='device'&&!d.revokedAt&&eq(d.tokenHash,hash(token))?d:null;
 };
+const requireCookieUser = req => verifyToken(cookie(req).fennark_session||'');
 const requireUser = async req => { const token=bearer(req),u=verifyToken(token); if(!u?.sub)return null; if(u.jti){const revokedId='rev_'+hash(token);if(await read(revokedId,revokedId))return null;}return u; };
 const ownerDevice = async (deviceId, user) => { const d=await read(deviceId,deviceId); return d?.kind==='device'&&d.ownerId===user.sub&&!d.revokedAt?d:null; };
 const audit = async (ownerId, action, detail={}) => put({id:id('audit_'),pk:ownerId,kind:'audit',ownerId,action,detail,at:new Date().toISOString()});
@@ -152,7 +153,16 @@ const server=http.createServer(async(req,res)=>{
    const session=tokenFor({sub:profile.sub,email:profile.email});
    if(saved.oauthRequestId)return redirect(res,'/oauth/consent?request='+encodeURIComponent(saved.oauthRequestId),{'set-cookie':'fennark_session='+encodeURIComponent(session)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800'});
    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline';",'x-content-type-options':'nosniff','set-cookie':'fennark_session='+encodeURIComponent(session)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800'});
-   return res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Fennark sign-in</title><h2>Fennark sign-in successful</h2><p>Your browser session is authenticated. MCP clients should use the OAuth authorization flow.</p>');
+   return res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Fennark sign-in</title><h2>Fennark sign-in successful</h2><p>Your browser session is authenticated.</p><p><a href="/devices/pair">Pair a Windows PC</a></p><p>For MCP clients, use the OAuth authorization flow.</p>');
+  }
+  if(req.method==='GET'&&url.pathname==='/devices/pair'){
+   const user=requireCookieUser(req);if(!user?.sub)return redirect(res,'/auth/google/start');
+   return html(res,200,'<!doctype html><meta name="viewport" content="width=device-width"><title>Pair a PC</title><h2>Pair a Windows PC</h2><p>Generate a single-use code. It expires in five minutes.</p><form method="post" action="/devices/pair"><button type="submit">Generate pairing code</button></form>');
+  }
+  if(req.method==='POST'&&url.pathname==='/devices/pair'){
+   const user=requireCookieUser(req);if(!user?.sub)return json(res,401,{error:'login_required'});
+   const code=randomBytes(6).toString('hex').toUpperCase();await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
+   return html(res,201,'<!doctype html><meta name="viewport" content="width=device-width"><title>Pairing code</title><h2>Your one-time pairing code</h2><pre style="font-size:2rem">'+code+'</pre><p>Expires in five minutes. Use this code once on the Windows PC you want to link.</p><a href="/devices/pair">Generate another code</a>');
   }
   if(req.method==='POST'&&url.pathname==='/v1/device-pair-codes'){
    const user=await requireUser(req); if(!user)return json(res,401,{error:'unauthorized'});
