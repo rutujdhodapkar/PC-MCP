@@ -3,14 +3,11 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "A user-controlled local MCP bridge for Windows AI clients, with ChatGPT Secure MCP Tunnel support.",
-  "engines": {
-    "node": ">=20"
-  },
+  "description": "A local, single-PC, agent-agnostic MCP bridge for Windows.",
+  "engines": { "node": ">=20" },
   "scripts": {
-    "start": "node src/cli.js",
+    "start": "node server/index.js",
     "cli": "node src/cli.js",
-    "install:clients": "node src/connect-clients.js",
     "audit": "npm audit --omit=dev"
   },
   "dependencies": {
