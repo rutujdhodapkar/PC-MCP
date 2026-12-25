@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0",
   "name": "fennark-pc-bridge",
-  "version": "0.2.0",
-  "description": "A user-controlled local MCP bridge for Windows AI clients.",
+  "version": "0.3.0",
+  "description": "A terminal-first local MCP bridge for Windows AI clients, with ChatGPT Secure MCP Tunnel support.",
   "author": "Fennark",
   "extensions": {
     "com.openai.interface": {
       "displayName": "Fennark PC Bridge",
       "shortDescription": "Inspect your Windows PC",
-      "longDescription": "A local, read-only MCP bridge for system information and safe diagnostics.",
+      "longDescription": "A terminal-first local MCP bridge for safe, read-only Windows diagnostics. ChatGPT connectivity uses OpenAI Secure MCP Tunnel; compatible desktop clients use persistent local MCP registration.",
       "developerName": "Fennark",
       "category": "Developer tools",
       "capabilities": [
