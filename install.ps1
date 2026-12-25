@@ -38,7 +38,8 @@ try {
 
   New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
   $Shim = Join-Path $BinDir 'fennark.cmd'
-  Set-Content -Path $Shim -Encoding ASCII -Value (@('@echo off', 'node "' + $InstallDir + '\src\cli.js" %*') -join [Environment]::NewLine)
+  $ShimContent = "@echo off`r`nnode `"%LOCALAPPDATA%\Fennark\PCBridge\src\cli.js`" %*`r`n"
+  [System.IO.File]::WriteAllText($Shim, $ShimContent, [System.Text.Encoding]::ASCII)
   $UserPath = [Environment]::GetEnvironmentVariable('Path','User')
   $PathParts = @($UserPath -split ';' | Where-Object { $_ })
   if ($PathParts -notcontains $BinDir) {
