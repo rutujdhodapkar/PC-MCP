@@ -1,6 +1,6 @@
 {
   "name": "@fennark/pc-bridge-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,10 @@
   "scripts": {
     "agent": "node src/agent.js",
     "pair": "node src/pair.js",
-    "check": "node --check src/agent.js && node --check src/pair.js"
+    "install": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\install.ps1",
+    "uninstall": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\uninstall.ps1",
+    "check": "node --check src/agent.js && node --check src/pair.js && node --check src/secrets.js && node --check src/agent-core.js",
+    "test": "node --test"
   },
   "dependencies": {}
 }
