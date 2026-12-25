@@ -1,0 +1,14 @@
+{
+  "name": "@fennark/pc-bridge-cloud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/api.js",
+    "check": "node --check src/api.js"
+  },
+  "dependencies": {
+    "@azure/cosmos": "^4.3.0"
+  }
+}
