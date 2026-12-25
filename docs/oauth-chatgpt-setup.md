@@ -28,4 +28,4 @@ ChatGPT app creation and verification must be completed in the user's ChatGPT de
 
 ## Security note
 
-This implementation is an initial OAuth authorization server and needs interoperability tests against the exact MCP client and an independent security review before public multi-tenant use. OAuth token revocation currently records an audit event; signed access tokens remain valid until expiry, so use the one-hour lifetime and rotate the signing key if emergency invalidation is required.
+This implementation is an initial OAuth authorization server and needs interoperability tests against the exact MCP client and an independent security review before public multi-tenant use. OAuth token revocation stores a token-hash deny record checked on authenticated MCP requests. The current rate limiter is in-memory and per Container App replica; add a shared distributed limiter (for example, a managed cache) before public multi-replica exposure.
