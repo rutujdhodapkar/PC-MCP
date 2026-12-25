@@ -24,7 +24,7 @@ function printConfig() {
 }
 function status() {
   console.log('Fennark PC Bridge');
-  console.log('Version: 0.3.0');
+  console.log('Version: 0.4.0');
   console.log('Mode: local / single PC');
   console.log('Server: ' + serverPath);
   console.log('Server file: ' + (fs.existsSync(serverPath) ? 'present' : 'MISSING'));
@@ -48,7 +48,7 @@ if (command === 'start') {
 } else if (command === 'status') {
   status();
 } else if (command === '--version' || command === '-v') {
-  console.log('Fennark PC Bridge 0.3.0');
+  console.log('Fennark PC Bridge 0.4.0');
 } else if (!command) {
   usage();
 } else {
