@@ -1,0 +1,20 @@
+name: Validate Node projects
+on:
+  push:
+    branches: [main, cloud-mvp]
+  pull_request:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check cloud API
+        run: node --check cloud/src/api.js
+      - name: Check Windows agent and pairing helper
+        run: |
+          node --check agent/src/agent.js
+          node --check agent/src/pair.js
