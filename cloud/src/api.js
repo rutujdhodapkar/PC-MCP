@@ -19,7 +19,7 @@ const cosmos = new CosmosClient({ endpoint, key });
 const container = cosmos.database(databaseName).container(containerName);
 
 const json = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers }); res.end(JSON.stringify(body)); };
-const redirect = (res, location) => { res.writeHead(302,{location,'cache-control':'no-store'}); res.end(); };
+const redirect = (res, location, headers={}) => { res.writeHead(302,{location,'cache-control':'no-store',...headers}); res.end(); };
 const bodyOf = req => new Promise((resolve,reject) => {
  let raw=''; req.on('data',c=>{raw+=c; if(raw.length>maxBody){reject(Object.assign(new Error('body_too_large'),{status:413})); req.pause();}});
  req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{});}catch{reject(Object.assign(new Error('invalid_json'),{status:400}));}});
@@ -56,7 +56,7 @@ const tools = [
  {name:'pc_revoke_device',description:'Immediately revoke a linked PC credential so that PC can no longer heartbeat or receive commands.',inputSchema:{type:'object',properties:{deviceId:{type:'string'}},required:['deviceId'],additionalProperties:false}}
 ];
 async function callTool(name,args,user){
- if(name==='pc_list_devices'){
+ if(name==='pc_list_devices'){ if(!String(user.scope||'pc:read').split(' ').includes('pc:read')&&!String(user.scope||'').split(' ').includes('pc:admin'))throw Object.assign(new Error('insufficient_scope'),{status:403});
   const {resources=[]}=await container.items.query({query:'SELECT * FROM c WHERE c.kind = @kind AND c.ownerId = @owner',parameters:[{name:'@kind',value:'device'},{name:'@owner',value:user.sub}]}).fetchAll();
   return resources.map(d=>({deviceId:d.id,name:d.name||d.machine?.hostname||d.id,status:d.lastSeenAt&&Date.now()-Date.parse(d.lastSeenAt)<45000?'online':'offline',lastSeenAt:d.lastSeenAt||null,machine:d.machine||null,revoked:Boolean(d.revokedAt)}));
  }
@@ -78,7 +78,7 @@ async function callTool(name,args,user){
   if(command.status!=='pending')throw Object.assign(new Error('command_not_rejectable'),{status:409});
   try{await container.item(command.id,deviceId).replace({...command,status:'rejected',rejectedAt:new Date().toISOString()},{accessCondition:{type:'IfMatch',condition:command._etag}});}catch(e){if(e.code===412)throw Object.assign(new Error('command_state_changed'),{status:409});throw e;} await audit(user.sub,'command_rejected',{deviceId,commandId:command.id}); return {commandId:command.id,status:'rejected'};
  }
- if(name==='pc_get_command')return {commandId:command.id,status:command.status,createdAt:command.createdAt,completedAt:command.completedAt||null,result:command.result||null};
+ if(name==='pc_get_command'){if(!String(user.scope||'pc:read').split(' ').includes('pc:read')&&!String(user.scope||'').split(' ').includes('pc:admin'))throw Object.assign(new Error('insufficient_scope'),{status:403});return {commandId:command.id,status:command.status,createdAt:command.createdAt,completedAt:command.completedAt||null,result:command.result||null};}
  throw Object.assign(new Error('unknown_tool'),{status:404});
 }
 const server=http.createServer(async(req,res)=>{
@@ -97,7 +97,7 @@ const server=http.createServer(async(req,res)=>{
    const client=await read(url.searchParams.get('client_id')||'',url.searchParams.get('client_id')||'');
    const redirectUriParam=url.searchParams.get('redirect_uri')||'',challenge=url.searchParams.get('code_challenge')||'';
    if(!client||client.kind!=='oauth_client'||!client.redirectUris.includes(redirectUriParam)||url.searchParams.get('response_type')!=='code'||url.searchParams.get('code_challenge_method')!=='S256'||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge))return json(res,400,{error:'invalid_request'});
-   const requestId=id('req_'),reqDoc={id:requestId,pk:requestId,kind:'oauth_request',clientId:client.id,redirectUri:redirectUriParam,challenge,state:url.searchParams.get('state')||'',scope:(url.searchParams.get('scope')||'pc:read').split(' ').filter(x=>['pc:read','pc:command','pc:admin'].includes(x)),resource:url.searchParams.get('resource')||publicBase+'/mcp',createdAt:Date.now()};
+   const requestId=id('req_'),reqDoc={id:requestId,pk:requestId,kind:'oauth_request',clientId:client.id,redirectUri:redirectUriParam,challenge,state:url.searchParams.get('state')||'',scope:(url.searchParams.get('scope')||'pc:read').split(' ').filter(x=>['pc:read','pc:command','pc:admin'].includes(x)),resource:url.searchParams.get('resource')||publicBase+'/mcp',createdAt:Date.now()}; if(reqDoc.resource!==publicBase+'/mcp')return json(res,400,{error:'invalid_resource'});
    await put(reqDoc);return redirect(res,'/auth/google/start?oauth_request='+encodeURIComponent(requestId));
   }
   if(req.method==='GET'&&url.pathname==='/oauth/consent'){
@@ -182,7 +182,7 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==='POST'&&match){const b=await bodyOf(req),command=await read(match[1],device.id);if(!command||command.kind!=='command'||command.status!=='running')return json(res,404,{error:'command_not_running'});await container.item(command.id,device.id).replace({...command,status:'completed',completedAt:new Date().toISOString(),result:{exitCode:Number.isInteger(b.exitCode)?b.exitCode:1,stdout:String(b.stdout||'').slice(0,30000),stderr:String(b.stderr||'').slice(0,30000),timedOut:Boolean(b.timedOut)}});return json(res,200,{ok:true});}
   }
   if(req.method==='POST'&&url.pathname==='/mcp'){
-   const user=requireUser(req); if(!user)return json(res,401,{error:'unauthorized',message:'Authorize this MCP client through the OAuth flow.'},{'www-authenticate':'Bearer resource_metadata="'+publicBase+'/.well-known/oauth-protected-resource"'});
+   const user=requireUser(req); if(!user)return json(res,401,{error:'unauthorized',message:'Authorize this MCP client through the OAuth flow.'},{'www-authenticate':'Bearer resource_metadata="'+publicBase+'/.well-known/oauth-protected-resource"'}); if(user.aud&&user.aud!==publicBase+'/mcp')return json(res,401,{error:'invalid_audience'});
    const b=await bodyOf(req); const rpc=b.jsonrpc==='2.0'?b:null;if(!rpc)return json(res,400,{error:'invalid_jsonrpc'});
    if(rpc.method==='initialize')return json(res,200,{jsonrpc:'2.0',id:rpc.id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'fennark-pc-bridge',version:'0.2.0'}}});
    if(rpc.method==='notifications/initialized')return res.writeHead(202).end();
