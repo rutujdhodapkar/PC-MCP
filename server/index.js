@@ -6,10 +6,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const MAX_OUTPUT = 30000;
+const localRoot = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Fennark', 'PCBridge');
+const sessionPath = path.join(localRoot, 'session.json');
 const server = new Server({ name: 'fennark-pc-bridge', version: VERSION }, { capabilities: { tools: {} } });
 const allowed = new Set(['whoami','hostname','systeminfo','ipconfig','Get-ComputerInfo','Get-Process','Get-Service','Get-Volume','Get-PhysicalDisk','Get-CimInstance Win32_OperatingSystem','Get-CimInstance Win32_ComputerSystem']);
+
+function assertSessionActive() {
+  let state;
+  try { state = JSON.parse(fs.readFileSync(sessionPath, 'utf8')); }
+  catch { throw new Error('Fennark PC access is OFF. Run "fennark start" and reconnect this MCP client.'); }
+  if (!Number.isInteger(state.pid) || Date.now() - Number(state.heartbeat) > 10000) {
+    throw new Error('Fennark PC session expired. Run "fennark start" and reconnect this MCP client.');
+  }
+  try { process.kill(state.pid, 0); }
+  catch { throw new Error('Fennark PC session is no longer running. Run "fennark start" and reconnect this MCP client.'); }
+}
 
 function runPowerShell(command, { timeoutMs = 15000, cwd = os.homedir() } = {}) {
   return new Promise((resolve) => {
@@ -30,23 +43,27 @@ function runPowerShell(command, { timeoutMs = 15000, cwd = os.homedir() } = {}) 
   });
 }
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
-  { name: 'pc_status', description: 'Return basic local machine and operating-system information.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'pc_list_processes', description: 'List running processes, sorted by CPU time.', inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, additionalProperties: false } },
-  { name: 'pc_run_safe_diagnostic', description: 'Run one exact allowlisted, read-only Windows diagnostic command.', inputSchema: { type: 'object', properties: { command: { type: 'string', enum: [...allowed] } }, required: ['command'], additionalProperties: false } },
-  { name: 'pc_terminal_run', description: 'Execute a PowerShell command on this PC as the current Windows user. This is unrestricted terminal access: commands can modify or delete files, install software, change settings, and access data available to this account. Never use for credential theft, destructive activity without explicit user intent, or privilege bypass. No automatic elevation is performed. Commands run non-interactively in a fresh PowerShell process and are terminated after the timeout.', inputSchema: {
-    type: 'object',
-    properties: {
-      command: { type: 'string', minLength: 1, description: 'PowerShell command or script text to execute.' },
-      working_directory: { type: 'string', description: 'Optional existing working directory. Defaults to the current user home directory.' },
-      timeout_seconds: { type: 'integer', minimum: 1, maximum: 120, default: 30 }
-    },
-    required: ['command'],
-    additionalProperties: false
-  } }
-] }));
+server.setRequestHandler(ListToolsRequestSchema, async () => {
+  assertSessionActive();
+  return { tools: [
+    { name: 'pc_status', description: 'Return basic local machine and operating-system information. Available only during an active Fennark session.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+    { name: 'pc_list_processes', description: 'List running processes, sorted by CPU time. Available only during an active Fennark session.', inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, additionalProperties: false } },
+    { name: 'pc_run_safe_diagnostic', description: 'Run one exact allowlisted, read-only Windows diagnostic command.', inputSchema: { type: 'object', properties: { command: { type: 'string', enum: [...allowed] } }, required: ['command'], additionalProperties: false } },
+    { name: 'pc_terminal_run', description: 'Execute PowerShell on this PC as the Windows account running the MCP client. Commands can modify/delete files, install software, change settings, and access that account. No automatic elevation. Available only while the Fennark session is active.', inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', minLength: 1, description: 'PowerShell command or script text to execute.' },
+        working_directory: { type: 'string', description: 'Optional existing working directory. Defaults to the current user home directory.' },
+        timeout_seconds: { type: 'integer', minimum: 1, maximum: 120, default: 30 }
+      },
+      required: ['command'],
+      additionalProperties: false
+    } }
+  ] };
+});
 
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  assertSessionActive();
   const { name, arguments: args = {} } = req.params;
   let result;
   if (name === 'pc_status') {
@@ -71,5 +88,6 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   return { content: [{ type: 'text', text: String(result) }] };
 });
 
+assertSessionActive();
 const transport = new StdioServerTransport();
 await server.connect(transport);
