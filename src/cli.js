@@ -47,7 +47,7 @@ function launchChatGPT(){
  const p=spawn('explorer.exe',['shell:AppsFolder\\'+id],{detached:true,stdio:'ignore',windowsHide:true});p.unref();return true;
 }
 function copyConfig(){const r=spawnSync('clip.exe',[],{input:JSON.stringify(mcpConfig(),null,2),encoding:'utf8',windowsHide:true});return !r.error&&r.status===0;}
-function waitKey(msg='Press any key to return...'){return new Promise(resolve=>{process.stdout.write('\n'+msg);process.stdin.once('keypress',resolve);});}
+function waitKey(msg='Press ENTER to return...'){return new Promise(resolve=>{const rl=readline.createInterface({input:process.stdin,output:process.stdout});rl.question('\n'+msg,()=>{rl.close();resolve();});});}
 async function menu(title,subtitle,items){
  if(!process.stdin.isTTY||!process.stdout.isTTY){
   console.log(title+'\n'+subtitle);items.forEach((x,i)=>console.log((i+1)+'. '+x));
@@ -90,7 +90,7 @@ async function sessionHost(){
    try{const p=configureChatGPT();console.log(C.green+'\n[CONFIGURED] '+p+C.reset);if(launchChatGPT()){console.log('[OPENED] ChatGPT Desktop launch requested.');console.log('If it was already open, use Settings → MCP servers → Restart. Then type /mcp in a chat to verify.');}else console.log('ChatGPT Desktop was not found. Install it, then open Settings → MCP servers and restart.');}catch(e){console.error(C.red+'Setup failed: '+e.message+C.reset);}
    await waitKey();
   }else if(choice===1){console.log('\nAdd this STDIO config to your MCP client:');printConfig();await waitKey();}
-  else if(choice===2){console.log(copyConfig()?C.green+'\n[ COPIED ] MCP config copied to clipboard.'+C.reset:'Clipboard unavailable; config follows:');if(!copyConfig())printConfig();await waitKey();}
+  else if(choice===2){const copied=copyConfig();console.log(copied?C.green+'\n[ COPIED ] MCP config copied to clipboard.'+C.reset:'Clipboard unavailable; config follows:');if(!copied)printConfig();await waitKey();}
   else if(choice===3){const p=spawn('explorer.exe',[path.dirname(codexConfig)],{detached:true,stdio:'ignore'});p.unref();console.log('\nOpened '+path.dirname(codexConfig));await waitKey();}
   else if(choice===4){console.log('\nSession active on '+os.hostname()+'.');await waitKey();}
   else cleanup();
