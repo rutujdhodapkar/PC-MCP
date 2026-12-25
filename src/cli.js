@@ -29,8 +29,8 @@ function readSecret(prompt) {
   return new Promise(resolve => {
     stdout.write(prompt);
     if (!stdin.isTTY || !stdin.setRawMode) { rl.question('').then(resolve); return; }
-    let value=''; const wasRaw=stdin.isRaw; stdin.setRawMode(true); stdin.resume();
-    const done=()=>{ stdin.setRawMode(Boolean(wasRaw)); stdin.pause(); stdin.removeListener('data',onData); stdout.write('\n'); resolve(value); };
+    let value=''; const wasRaw=stdin.isRaw; rl.pause(); stdin.setRawMode(true); stdin.resume();
+    const done=()=>{ stdin.setRawMode(Boolean(wasRaw)); stdin.pause(); stdin.removeListener('data',onData); rl.resume(); stdout.write('\n'); resolve(value); };
     const onData=chunk=>{ for (const c of chunk.toString('utf8')) {
       if (c==='\u0003') { done(); process.exit(130); }
       if (c==='\r'||c==='\n') { done(); return; }
