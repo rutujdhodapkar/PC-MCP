@@ -1,10 +1,8 @@
 # Fennark PC Bridge
 
-A local, single-PC, agent-agnostic MCP server for Windows. It uses standard MCP over stdio; connect it to any compatible MCP client without creating a Fennark account or using a cloud service.
+A Windows-first, local-only MCP bridge for exactly one PC at a time. No Fennark account, cloud backend, database, OAuth, tunnel, remote listener, or background service.
 
 ## Install
-
-Open PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.ps1 | iex
@@ -12,36 +10,40 @@ irm https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.ps1 | i
 
 Requirements: Windows 10/11, Node.js 20+, and Git for Windows.
 
-The installer updates the local repository under `%LOCALAPPDATA%\Fennark\PCBridge`, installs dependencies, and does not modify any AI client's configuration.
-
-## Connect any MCP-compatible client
-
-Run:
-
-```powershell
-fennark connect --manual
-```
-
-Copy the generated standard MCP server entry into the configuration of your chosen client. The server uses local stdio; there is no cloud relay, account, OAuth, tunnel, or agent-specific integration.
-
-## Run and inspect
+## Start a temporary access session
 
 ```powershell
 fennark start
-fennark status
 ```
 
-## MCP tools
+Windows UAC asks for administrator authorization before opening the Fennark session manager. Keep that manager window running while agents need PC access. It offers ChatGPT Desktop and generic MCP connection instructions.
 
-- `pc_status` — basic local machine information.
-- `pc_list_processes` — list running processes.
-- `pc_run_safe_diagnostic` — run a small set of allowlisted read-only diagnostics.
-- `pc_terminal_run` — execute PowerShell commands as the current Windows user, with an optional working directory and a timeout of up to 120 seconds.
+- Only one session can run on this PC.
+- MCP tools are available only while the session heartbeat is valid.
+- `fennark stop`, choosing Stop in the manager, closing the manager, or ending the manager process revokes access.
+- After Windows restarts, no session is restored. Run `fennark start` and reconnect/restart the MCP client.
+- There is no TCP/HTTP listener. The MCP transport is local stdio.
 
-## Terminal access and security
+**Privilege boundary:** UAC authorizes the session manager, not arbitrary AI commands. MCP commands run as the Windows account that launched the MCP client and are not silently elevated. This avoids granting every connected agent administrator privileges.
 
-`pc_terminal_run` is intentionally powerful. It can change or delete files, install software, alter Windows settings, and access resources available to the current Windows account. It runs locally, non-interactively, and does not automatically request administrator elevation. Windows/UAC permissions still apply.
+## Connect a client
 
-Only connect a trusted MCP client. Review commands before approving them in your AI client where possible. Do not expose this local server through an unauthenticated network listener. Fennark does not implement a separate security boundary around commands issued by a client that you have already authorized to connect.
+Run `fennark connect --manual` during an active session and add the emitted `mcpServers` entry to an MCP-compatible client. The client launches the local stdio adapter. If the session is stopped, tool discovery/calls fail closed; restart the session and reconnect the client.
 
-Output is capped at 30,000 characters and each command has a configurable timeout (1–120 seconds). Long-running interactive terminal sessions are not supported in this version.
+The session dashboard includes a ChatGPT Desktop option. ChatGPT Desktop supports local MCP apps/plugins where available. ChatGPT web/mobile cannot directly connect to a local stdio process; do not use a public tunnel if the requirement is local-only. See [OpenAI's local plugin guidance](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) and [custom MCP connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+## Commands
+
+- `fennark start` — UAC prompt and interactive session manager.
+- `fennark stop` — request session shutdown and revoke access.
+- `fennark connect --manual` — print standard local MCP configuration.
+- `fennark status` — inspect installation and session state.
+
+## Tools
+
+- `pc_status`
+- `pc_list_processes`
+- `pc_run_safe_diagnostic`
+- `pc_terminal_run` — unrestricted PowerShell as the MCP client user, with a 1–120 second timeout.
+
+Terminal access is powerful. Only connect trusted agents and review actions. There is no remote listener or network exposure.
