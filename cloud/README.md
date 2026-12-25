@@ -37,13 +37,8 @@ Invoke-RestMethod https://YOUR_APP/.well-known/oauth-protected-resource
 ## Pair a Windows PC
 
 1. Open `https://YOUR_APP/auth/google/start` and sign in.
-2. The current pairing bootstrap requires an owner session bearer token. Use the sign-in token only for the pairing-code request:
-```powershell
-$headers = @{ Authorization = "Bearer YOUR_SESSION_TOKEN" }
-$pair = Invoke-RestMethod -Method Post -Uri "https://YOUR_APP/v1/device-pair-codes" -Headers $headers
-$pair.code
-```
-3. In a PowerShell terminal at the repository root:
+2. Open `https://YOUR_APP/devices/pair` in the same browser session and generate a one-time code. It expires in five minutes.
+3. In a PowerShell terminal on the Windows PC, from the repository root:
 ```powershell
 $env:FENNARK_GATEWAY_URL = "https://YOUR_APP"
 $env:FENNARK_PAIR_CODE = "PAIR_CODE"
