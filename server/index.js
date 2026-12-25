@@ -20,8 +20,6 @@ function assertSessionActive() {
   if (!Number.isInteger(state.pid) || Date.now() - Number(state.heartbeat) > 10000) {
     throw new Error('Fennark PC session expired. Run "fennark start" and reconnect this MCP client.');
   }
-  try { process.kill(state.pid, 0); }
-  catch { throw new Error('Fennark PC session is no longer running. Run "fennark start" and reconnect this MCP client.'); }
 }
 
 function runPowerShell(command, { timeoutMs = 15000, cwd = os.homedir() } = {}) {
