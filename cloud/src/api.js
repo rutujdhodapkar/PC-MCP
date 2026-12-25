@@ -56,7 +56,8 @@ async function callTool(name,args,user){
   const {resources=[]}=await container.items.query({query:'SELECT * FROM c WHERE c.kind = @kind AND c.ownerId = @owner',parameters:[{name:'@kind',value:'device'},{name:'@owner',value:user.sub}]}).fetchAll();
   return resources.map(d=>({deviceId:d.id,name:d.name||d.machine?.hostname||d.id,status:d.lastSeenAt&&Date.now()-Date.parse(d.lastSeenAt)<45000?'online':'offline',lastSeenAt:d.lastSeenAt||null,machine:d.machine||null,revoked:Boolean(d.revokedAt)}));
  }
- const deviceId=String(args.deviceId||''); const device=await ownerDevice(deviceId,user); if(!device)throw Object.assign(new Error('device_not_found'),{status:404});\n if(name==='pc_revoke_device'){await container.item(device.id,device.id).replace({...device,revokedAt:new Date().toISOString(),status:'revoked'});await audit(user.sub,'device_revoked',{deviceId});return {deviceId,status:'revoked'};}
+ const deviceId=String(args.deviceId||''); const device=await ownerDevice(deviceId,user); if(!device)throw Object.assign(new Error('device_not_found'),{status:404});
+ if(name==='pc_revoke_device'){await container.item(device.id,device.id).replace({...device,revokedAt:new Date().toISOString(),status:'revoked'});await audit(user.sub,'device_revoked',{deviceId});return {deviceId,status:'revoked'};}
  if(name==='pc_request_command'){
   const command=String(args.command||''); if(!command.trim()||command.length>12000)throw Object.assign(new Error('command_length_invalid'),{status:400});
   const doc={id:id('cmd_'),pk:deviceId,kind:'command',deviceId,ownerId:user.sub,command,status:'pending',timeoutSeconds:Math.min(120,Math.max(1,Number(args.timeoutSeconds)||30)),createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()};
