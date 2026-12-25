@@ -1,18 +1,12 @@
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { loadCredentials } from './secrets.js';
+import { validateConfig, appendBounded, normalizeTimeout, isCommandEnvelope, VERSION, MAX_OUTPUT, HEARTBEAT_MS, POLL_MS } from './agent-core.js';
 
-const base = (process.env.FENNARK_GATEWAY_URL || '').replace(/\/$/, '');
-const deviceId = process.env.FENNARK_DEVICE_ID || '';
-const token = process.env.FENNARK_DEVICE_TOKEN || '';
-const VERSION = '0.1.0';
-const MAX_OUTPUT = 30000;
-const HEARTBEAT_MS = 15000;
-const POLL_MS = 2500;
-
-if (!base.startsWith('https://') || !deviceId || !token) {
-  console.error('Set FENNARK_GATEWAY_URL (HTTPS), FENNARK_DEVICE_ID and FENNARK_DEVICE_TOKEN.');
-  process.exit(1);
-}
+const credentials=loadCredentials();
+const {base}=validateConfig(credentials);
+const deviceId=credentials.deviceId;
+const token=credentials.deviceToken;
 
 const headers = {
   authorization: `Bearer ${token}`,
@@ -40,7 +34,7 @@ function executePowerShell(command, timeoutSeconds) {
       '-ExecutionPolicy', 'RemoteSigned', '-Command', command
     ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '', settled = false;
-    const append = (current, chunk) => (current + chunk.toString('utf8')).slice(0, MAX_OUTPUT);
+    const append = (current, chunk) => appendBounded(current,chunk.toString('utf8'),MAX_OUTPUT);
     const finish = value => {
       if (settled) return;
       settled = true;
@@ -50,7 +44,7 @@ function executePowerShell(command, timeoutSeconds) {
     const timer = setTimeout(() => {
       child.kill();
       finish({ exitCode: 124, stdout, stderr: stderr + '\nCommand timed out.', timedOut: true });
-    }, Math.min(120, Math.max(1, Number(timeoutSeconds) || 30)) * 1000);
+    }, normalizeTimeout(timeoutSeconds) * 1000);
     child.stdout.on('data', chunk => { stdout = append(stdout, chunk); });
     child.stderr.on('data', chunk => { stderr = append(stderr, chunk); });
     child.on('error', error => finish({ exitCode: 1, stdout, stderr: String(error), timedOut: false }));
@@ -68,7 +62,7 @@ async function heartbeat() {
 async function poll() {
   const { command } = await post('/v1/agent/next-command');
   if (!command) return;
-  if (typeof command.id !== 'string' || typeof command.command !== 'string') {
+  if (!isCommandEnvelope(command)) {
     console.error('Ignoring malformed command envelope.');
     return;
   }
