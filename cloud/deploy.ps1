@@ -21,7 +21,7 @@ if($LASTEXITCODE -ne 0){throw "Bicep deployment failed. Check Azure student quot
 $cosmosEndpoint=az cosmosdb show -g $ResourceGroup -n $CosmosAccountName --query documentEndpoint -o tsv
 $cosmosKey=az cosmosdb keys list -g $ResourceGroup -n $CosmosAccountName --type keys --query primaryMasterKey -o tsv
 $environment="$AppName-env"
-az containerapp up --name $AppName --resource-group $ResourceGroup --location $Location --environment $environment --source (Join-Path $PSScriptRoot ".") --ingress external --target-port 8080 --env-vars "COSMOS_ENDPOINT=$cosmosEndpoint" "COSMOS_DATABASE=fennark" "COSMOS_CONTAINER=devices" "COSMOS_KEY=bootstrap-placeholder"
+az containerapp up --name $AppName --resource-group $ResourceGroup --location $Location --environment $environment --source (Join-Path $PSScriptRoot ".") --ingress external --target-port 8080 --env-vars "COSMOS_ENDPOINT=$cosmosEndpoint" "COSMOS_DATABASE=fennark" "COSMOS_CONTAINER=devices" "COSMOS_KEY=bootstrap-placeholder" "FENNARK_SESSION_SIGNING_KEY=bootstrap-session-key-replace-after-deploy-1234567890"
 if($LASTEXITCODE -ne 0){throw "Container App build/deployment failed."}
 $fqdn=az containerapp show -g $ResourceGroup -n $AppName --query properties.configuration.ingress.fqdn -o tsv
 $base="https://$fqdn"
