@@ -118,8 +118,6 @@ async function main() {
   const audit = spawnSync(process.execPath, [npmCliPath(), 'audit', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
   if (audit.error) console.warn('[FENNARK] Could not launch npm audit: ' + audit.error.message);
   if (audit.status !== 0) console.warn('[FENNARK] npm audit reports advisories. Not applying --force; inspect with npm audit.');
-  await installTunnelClient();
-  run('npm', ['run', 'install:clients'], { cwd: ROOT });
   spawnSync('schtasks.exe', ['/Delete', '/TN', 'FennarkPCBridgeDashboard', '/F'], { stdio: 'ignore' });
   fs.mkdirSync(BIN, { recursive: true });
   const shim = path.join(BIN, 'fennark.cmd');
@@ -129,7 +127,7 @@ async function main() {
   console.log('[FENNARK] No browser was opened. No dashboard task was created.');
   console.log('[FENNARK] Open a NEW CMD window later and type: fennark');
   console.log('[FENNARK] Launching terminal control center now...\n');
-  run('node', [path.join(ROOT, 'src', 'cli.js')]);
+  run('node', [path.join(ROOT, 'src', 'cli.js'), 'status']);
 }
 main().catch(error => {
   console.error('\n[FENNARK] INSTALL FAILED: ' + error.message);
