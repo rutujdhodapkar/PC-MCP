@@ -184,7 +184,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.method==='GET'&&url.pathname==='/mcp')return json(res,405,{error:'method_not_allowed',message:'Use Streamable HTTP POST requests.'},{allow:'POST'});
   if(req.method==='POST'&&url.pathname==='/mcp'){
-   const user=requireUser(req); if(!user)return json(res,401,{error:'unauthorized',message:'Authorize this MCP client through the OAuth flow.'},{'www-authenticate':'Bearer resource_metadata="'+publicBase+'/.well-known/oauth-protected-resource"'}); if(user.aud&&user.aud!==publicBase+'/mcp')return json(res,401,{error:'invalid_audience'});
+   const user=await requireUser(req); if(!user)return json(res,401,{error:'unauthorized',message:'Authorize this MCP client through the OAuth flow.'},{'www-authenticate':'Bearer resource_metadata="'+publicBase+'/.well-known/oauth-protected-resource"'}); if(user.aud&&user.aud!==publicBase+'/mcp')return json(res,401,{error:'invalid_audience'});
    const b=await bodyOf(req); const rpc=b.jsonrpc==='2.0'?b:null;if(!rpc)return json(res,400,{error:'invalid_jsonrpc'});
    if(rpc.method==='initialize')return json(res,200,{jsonrpc:'2.0',id:rpc.id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'fennark-pc-bridge',version:'0.2.0'}}});
    if(rpc.method==='notifications/initialized')return res.writeHead(202).end();
