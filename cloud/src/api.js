@@ -14,6 +14,8 @@ const sessionKey = env.FENNARK_SESSION_SIGNING_KEY;
 const publicBase = (env.FENNARK_PUBLIC_BASE_URL || '').replace(/\/$/, '');
 const secure = env.NODE_ENV === 'production';
 const maxBody = 64 * 1024;
+const rateBuckets=new Map();
+const rateAllowed=(req,key,limit,windowMs=60000)=>{const now=Date.now(),ip=req.socket.remoteAddress||'unknown',k=key+':'+ip;let b=rateBuckets.get(k);if(!b||now-b.start>=windowMs)b={start:now,count:0};b.count++;rateBuckets.set(k,b);if(rateBuckets.size>5000)for(const [x,v] of rateBuckets)if(now-v.start>windowMs)rateBuckets.delete(x);return b.count<=limit;};
 if (!endpoint || !key) throw new Error('COSMOS_ENDPOINT and COSMOS_KEY are required');
 if (!sessionKey || sessionKey.length < 32) throw new Error('FENNARK_SESSION_SIGNING_KEY must be at least 32 characters');
 const cosmos = new CosmosClient({ endpoint, key });
@@ -30,7 +32,7 @@ const hash = s => createHash('sha256').update(String(s)).digest('hex');
 const eq = (a,b) => { const x=Buffer.from(String(a||'')), y=Buffer.from(String(b||'')); return x.length===y.length && timingSafeEqual(x,y); };
 const id = (prefix='') => prefix+randomBytes(18).toString('base64url');
 const tokenFor = (payload, ttl=3600*8) => { const p=Buffer.from(JSON.stringify({...payload,jti:id('tok_'),iat:Date.now(),exp:Date.now()+ttl*1000})).toString('base64url'); const sig=createHmac('sha256',sessionKey).update(p).digest('base64url'); return p+'.'+sig; };
-const verifyToken = token => { try { const [p,s]=String(token).split('.'); const expected=createHmac('sha256',sessionKey).update(p).digest('base64url'); if(!eq(s,expected)) return null; const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null; } catch{return null;} };
+const verifyToken = token => { try { const parts=String(token).split('.'); if(parts.length!==2)return null; const [p,s]=parts; const expected=createHmac('sha256',sessionKey).update(p).digest('base64url'); if(!eq(s,expected)) return null; const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null; } catch{return null;} };
 const cookie = req => Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(Boolean).map(v=>{const i=v.indexOf('=');return [v.slice(0,i),decodeURIComponent(v.slice(i+1))];}));
 const bodyText = req => new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>maxBody){reject(Object.assign(new Error('body_too_large'),{status:413}));req.destroy();}});req.on('end',()=>resolve(raw));req.on('error',reject);});
 const html = (res, status, source, headers={}) => {res.writeHead(status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline';",'x-content-type-options':'nosniff',...headers});res.end(source);};
@@ -89,13 +91,13 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='OPTIONS')return res.writeHead(204,{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type,mcp-protocol-version'}).end();
   if(req.method==='GET'&&url.pathname==='/.well-known/oauth-authorization-server')return json(res,200,{issuer:publicBase,authorization_endpoint:publicBase+'/oauth/authorize',token_endpoint:publicBase+'/oauth/token',registration_endpoint:publicBase+'/oauth/register',revocation_endpoint:publicBase+'/oauth/revoke',response_types_supported:['code'],grant_types_supported:['authorization_code'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],scopes_supported:['pc:read','pc:command','pc:admin']});
   if(req.method==='GET'&&(url.pathname==='/.well-known/oauth-protected-resource'||url.pathname==='/.well-known/oauth-protected-resource/mcp'))return json(res,200,{resource:publicBase+'/mcp',authorization_servers:[publicBase],bearer_methods_supported:['header'],scopes_supported:['pc:read','pc:command','pc:admin']});
-  if(req.method==='POST'&&url.pathname==='/oauth/register'){
+  if(req.method==='POST'&&url.pathname==='/oauth/register'){ if(!rateAllowed(req,'oauth-register',20))return json(res,429,{error:'rate_limited'});
    const b=await bodyOf(req),uris=b.redirect_uris;
    if(!Array.isArray(uris)||uris.length<1||uris.length>10||uris.some(x=>typeof x!=='string'||!validRedirect(x)))return json(res,400,{error:'invalid_redirect_uri'});
    const clientId=id('cli_'),doc={id:clientId,pk:clientId,kind:'oauth_client',clientName:String(b.client_name||'MCP client').slice(0,100),redirectUris:uris,createdAt:new Date().toISOString()};
    await put(doc);return json(res,201,{client_id:clientId,client_name:doc.clientName,redirect_uris:uris,token_endpoint_auth_method:'none',grant_types:['authorization_code'],response_types:['code']});
   }
-  if(req.method==='GET'&&url.pathname==='/oauth/authorize'){
+  if(req.method==='GET'&&url.pathname==='/oauth/authorize'){ if(!rateAllowed(req,'oauth-authorize',15))return json(res,429,{error:'rate_limited'});
    const client=await read(url.searchParams.get('client_id')||'',url.searchParams.get('client_id')||'');
    const redirectUriParam=url.searchParams.get('redirect_uri')||'',challenge=url.searchParams.get('code_challenge')||'';
    if(!client||client.kind!=='oauth_client'||!client.redirectUris.includes(redirectUriParam)||url.searchParams.get('response_type')!=='code'||url.searchParams.get('code_challenge_method')!=='S256'||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge))return json(res,400,{error:'invalid_request'});
@@ -117,7 +119,7 @@ const server=http.createServer(async(req,res)=>{
    const code=randomBytes(32).toString('base64url'),doc={id:hash(code),pk:hash(code),kind:'oauth_code',clientId:r.clientId,sub:session.sub,email:session.email,redirectUri:r.redirectUri,challenge:r.challenge,scope:r.scope,resource:r.resource,expiresAt:Date.now()+60000,used:false};
    await put(doc);const u=new URL(r.redirectUri);u.searchParams.set('code',code);if(r.state)u.searchParams.set('state',r.state);await container.item(r.id,r.id).delete();return redirect(res,u.toString());
   }
-  if(req.method==='POST'&&url.pathname==='/oauth/token'){
+  if(req.method==='POST'&&url.pathname==='/oauth/token'){ if(!rateAllowed(req,'oauth-token',30))return json(res,429,{error:'rate_limited'});
    const p=new URLSearchParams(await bodyText(req));
    if(p.get('grant_type')!=='authorization_code')return json(res,400,{error:'unsupported_grant_type'});
    const code=p.get('code')||'',docId=hash(code),doc=await read(docId,docId),clientId=p.get('client_id')||'';
@@ -132,7 +134,7 @@ const server=http.createServer(async(req,res)=>{
    const p=new URLSearchParams(await bodyText(req)),t=verifyToken(p.get('token')||'');if(t?.sub){const token=p.get('token')||'',revokedId='rev_'+hash(token);await put({id:revokedId,pk:revokedId,kind:'revoked_token',sub:t.sub,revokedAt:new Date().toISOString(),expiresAt:t.exp});await audit(t.sub,'oauth_token_revoked',{clientId:t.client_id||null});}return json(res,200,{});
   }
   // This is a Google sign-in bootstrap, not an OAuth authorization server for third-party MCP clients. The MCP bearer token is copied manually from the sign-in page.
-  if(req.method==='GET'&&url.pathname==='/auth/google/start'){
+  if(req.method==='GET'&&url.pathname==='/auth/google/start'){ if(!rateAllowed(req,'google-start',10))return json(res,429,{error:'rate_limited'});
    if(!googleClientId||!googleClientSecret||!redirectUri)return json(res,503,{error:'google_oauth_not_configured'});
    const state=id('st_'); const verifier=randomBytes(32).toString('base64url'); const oauthRequestId=url.searchParams.get('oauth_request')||null; await put({id:state,pk:state,kind:'oauth_state',verifier,oauthRequestId,createdAt:Date.now()});
    const challenge=pkceChallenge(verifier);
@@ -164,12 +166,12 @@ const server=http.createServer(async(req,res)=>{
    const code=randomBytes(6).toString('hex').toUpperCase();await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
    return html(res,201,'<!doctype html><meta name="viewport" content="width=device-width"><title>Pairing code</title><h2>Your one-time pairing code</h2><pre style="font-size:2rem">'+code+'</pre><p>Expires in five minutes. Use this code once on the Windows PC you want to link.</p><a href="/devices/pair">Generate another code</a>');
   }
-  if(req.method==='POST'&&url.pathname==='/v1/device-pair-codes'){
+  if(req.method==='POST'&&url.pathname==='/v1/device-pair-codes'){ if(!rateAllowed(req,'pair-code',10))return json(res,429,{error:'rate_limited'});
    const user=await requireUser(req); if(!user)return json(res,401,{error:'unauthorized'});
    const code=randomBytes(6).toString('hex').toUpperCase(); await put({id:code,pk:code,kind:'pair_code',ownerId:user.sub,expiresAt:Date.now()+5*60*1000,used:false});
    return json(res,201,{code,expiresInSeconds:300,instructions:'Run the agent with this one-time code; it expires in five minutes.'});
   }
-  if(req.method==='POST'&&url.pathname==='/v1/agent/pair'){
+  if(req.method==='POST'&&url.pathname==='/v1/agent/pair'){ if(!rateAllowed(req,'agent-pair',10))return json(res,429,{error:'rate_limited'});
    const body=await bodyOf(req),code=String(body.code||'').toUpperCase(); const pair=await read(code,code);
    if(!pair||pair.kind!=='pair_code'||pair.used||pair.expiresAt<Date.now())return json(res,400,{error:'pair_code_invalid_or_expired'});
    const deviceId=id('pc_'),deviceToken=randomBytes(32).toString('base64url');
