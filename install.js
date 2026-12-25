@@ -13,7 +13,12 @@ const isWin = process.platform === 'win32';
 
 function run(command, args, options = {}) {
   console.log('\n[FENNARK] ' + command + ' ' + args.join(' '));
-  const result = spawnSync(command, args, { stdio: 'inherit', ...options });
+  // npm and other Windows CLI shims are .cmd files; spawnSync cannot launch them directly.
+  const executable = isWin && command === 'npm' ? 'cmd.exe' : command;
+  const actualArgs = isWin && command === 'npm'
+    ? ['/d', '/s', '/c', 'npm ' + args.map(x => '"' + String(x).replace(/"/g, '\\"') + '"').join(' ')]
+    : args;
+  const result = spawnSync(executable, actualArgs, { stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(command + ' exited with code ' + result.status);
 }
