@@ -7,7 +7,7 @@ A Windows-first, terminal-operated MCP bridge. One local server can be registere
 Open **Command Prompt (CMD)** and run:
 
 \`\`\`cmd
-node -e "fetch('https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.js').then(async r=>{if(!r.ok)throw Error('HTTP '+r.status);require('fs').writeFileSync('fennark-install.js',await r.text());require('./fennark-install.js')}).catch(e=>{console.error(e);process.exit(1)})"
+node --input-type=module -e "const r=await fetch('https://raw.githubusercontent.com/rutujdhodapkar/PC-MCP/main/install.js');if(!r.ok)throw Error('HTTP '+r.status);const fs=await import('node:fs');fs.writeFileSync('fennark-install.js',await r.text());await import('./fennark-install.js')"
 \`\`\`
 
 Requirements: Windows 10/11 x64 or ARM64, Node.js 20+, and Git for Windows.
