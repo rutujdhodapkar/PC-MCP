@@ -4,7 +4,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
-const server = new Server({ name: 'fennark-pc-bridge', version: '0.2.0' }, { capabilities: { tools: {} } });
+const server = new Server({ name: 'fennark-pc-bridge', version: '0.3.0' }, { capabilities: { tools: {} } });
 const allowed = new Set(['whoami','hostname','systeminfo','ipconfig','Get-ComputerInfo','Get-Process','Get-Service','Get-Volume','Get-PhysicalDisk','Get-CimInstance Win32_OperatingSystem','Get-CimInstance Win32_ComputerSystem']);
 function runPowerShell(command, timeoutMs=15000) {
   return new Promise((resolve) => {
