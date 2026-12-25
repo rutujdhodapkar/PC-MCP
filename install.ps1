@@ -63,7 +63,7 @@ try {
 
   # Stop and remove the old browser dashboard task/process created by v0.2.
   Stop-ScheduledTask -TaskName 'FennarkPCBridgeDashboard' -ErrorAction SilentlyContinue
-  Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*src\\dashboard.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*dashboard.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Unregister-ScheduledTask -TaskName 'FennarkPCBridgeDashboard' -Confirm:$false -ErrorAction SilentlyContinue
 
   New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
