@@ -1,44 +1,47 @@
 # Manual environment setup
 
-## Do we need to publish an npm package?
+## npm registry is not required
+The Windows agent runs from this repository using Node.js. It does not need to be published to npmjs.com. Azure hosts the cloud service; npm is only the local package runner.
 
-No. The Windows agent can run directly from this GitHub repository with Node.js. You do not need to publish it to npmjs.com. The cloud API is deployed to Azure Container Apps; it is not hosted on the npm registry. Publishing a package can be considered later for versioned installation, but it is not a hosting requirement.
+## Azure deployment
+1. Install Azure CLI and Node.js 20+.
+2. Run az login and select your Azure for Students subscription.
+3. Check service availability and quota in the target region.
+4. Run cloud/deploy.ps1 from the repository root. It provisions Cosmos DB and a Container Apps environment, builds the cloud API, and prompts for Google OAuth credentials and a session signing key.
+5. Create a Google OAuth Web client and add the exact callback URL printed by the deployment script: https://YOUR_APP/auth/google/callback.
 
-## Azure for Students
+The deployment script stores Cosmos, Google client secret, and session signing key as Container App secrets. Do not put real values in .env files committed to Git.
 
-1. Install Azure CLI and sign in with `az login`.
-2. Select the Azure for Students subscription in the portal or with `az account set --subscription <subscription-id>`.
-3. Check student subscription quotas for the chosen region. Availability of Container Apps, Cosmos DB serverless, and related services depends on subscription eligibility and regional quota.
-4. Run `cloud/deploy.ps1` with a resource group, region, and globally unique Cosmos account name.
-5. Set Cosmos credentials as Azure Container App secrets. Never commit them to GitHub or put them in an image.
+## Google OAuth
+Configure the Google OAuth consent screen and Web application client in Google Cloud Console. Add the exact redirect URI shown by the deployment script. Set the client ID and client secret when prompted. The callback URL must match exactly.
 
-Example manual commands (replace placeholders):
-```powershell
-az account list -o table
-az account set --subscription "<subscription-id>"
-az cosmosdb show -g "<resource-group>" -n "<cosmos-account>" --query documentEndpoint -o tsv
-az cosmosdb keys list -g "<resource-group>" -n "<cosmos-account>" --type keys --query primaryMasterKey -o tsv
-```
+## Sign in and create a pairing code
+Open https://YOUR_APP/auth/google/start, sign in, and copy the Fennark bearer token privately. The current implementation uses a manually copied eight-hour token; it is not a standard OAuth client flow for third-party MCP apps.
 
-The API container expects `COSMOS_ENDPOINT` and `COSMOS_KEY`. Add them with Azure Container Apps secret configuration; do not use a checked-in .env file in production.
+In PowerShell:
+    $headers = @{ Authorization = "Bearer YOUR_SESSION_TOKEN" }
+    $pair = Invoke-RestMethod -Method Post -Uri "https://YOUR_APP/v1/device-pair-codes" -Headers $headers
+    $pair.code
 
-## Windows agent
+## Pair a Windows agent
+From the repository root:
+    $env:FENNARK_GATEWAY_URL = "https://YOUR_APP"
+    $env:FENNARK_PAIR_CODE = "PAIR_CODE"
+    npm --prefix .\agent run pair
 
-The agent currently runs in the foreground for development. It needs Node.js 20+ and these environment variables:
-- `FENNARK_GATEWAY_URL` (HTTPS only)
-- `FENNARK_DEVICE_ID`
-- `FENNARK_DEVICE_TOKEN`
+The pairing helper prints FENNARK_DEVICE_ID and FENNARK_DEVICE_TOKEN once. Set them manually:
+    $env:FENNARK_DEVICE_ID = "DEVICE_ID"
+    $env:FENNARK_DEVICE_TOKEN = "DEVICE_TOKEN"
+    npm --prefix .\agent run agent
 
-Example:
-```powershell
-$env:FENNARK_GATEWAY_URL = "https://YOUR-APP.azurecontainerapps.io"
-$env:FENNARK_DEVICE_ID = "device-id"
-$env:FENNARK_DEVICE_TOKEN = "device-token"
-npm --prefix .\agent run agent
-```
+The device token is a secret. Do not paste it into chat, commit it, or put it in logs. The agent runs in the foreground and as the current Windows user. Automatic startup and secure OS credential storage are not yet implemented.
 
-Do not create a scheduled task or auto-start service until device pairing, revocation, command approval, and secure credential storage are implemented.
+## MCP endpoint and tools
+Endpoint: https://YOUR_APP/mcp
+Header: Authorization: Bearer YOUR_SESSION_TOKEN
+Tools: pc_list_devices, pc_request_command, pc_approve_command, pc_reject_command, pc_get_command, pc_revoke_device.
 
-## Current limitation
+Requesting a command only creates a pending record. A separate pc_approve_command action is required before the agent can retrieve and execute it. Revoke a device to invalidate its credential.
 
-The cloud API in this branch is an early transport scaffold. It is not a complete plugin and must not be exposed to untrusted users. Google OAuth, account/device ownership, authenticated command creation and approval, a remote MCP Streamable HTTP endpoint, replay-safe command claiming, and automated tests remain required.
+## Production gaps
+Standard MCP OAuth authorization-server support, dynamic client registration, third-party client consent/redirects, ChatGPT app registration, SSE/resumable transport, WAF/rate limits, device token rotation, automated integration/security tests, and security review remain outstanding. Do not treat this branch as a production-ready public service.
