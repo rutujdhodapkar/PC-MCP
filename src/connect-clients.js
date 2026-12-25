@@ -15,13 +15,13 @@ export function mergeMcpConfig(file, serverName = 'fennark-pc-bridge') {
   config.mcpServers[serverName] = serverConfig;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.fennark-tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(temp, `${JSON.stringify(config, null, 2)}\\n`, { mode: 0o600 });
   fs.renameSync(temp, file);
   return file;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.platform !== 'win32') throw new Error('Automatic client registration currently supports Windows only.');
+  if (process.platform !== 'win32') throw new Error('Automatic local client registration currently supports Windows only.');
   const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
   const targets = [
     ['Claude Desktop', path.join(appData, 'Claude', 'claude_desktop_config.json')],
