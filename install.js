@@ -11,13 +11,22 @@ const ROOT = path.join(LOCAL, 'Fennark', 'PCBridge');
 const BIN = path.join(LOCAL, 'Fennark', 'bin');
 const isWin = process.platform === 'win32';
 
+function npmCliPath() {
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(path.dirname(path.dirname(process.execPath)), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+  ];
+  const found = candidates.find(candidate => fs.existsSync(candidate));
+  if (!found) throw new Error('Could not locate npm-cli.js beside Node.js. Reinstall Node.js with npm included, then rerun.');
+  return found;
+}
 function run(command, args, options = {}) {
   console.log('\n[FENNARK] ' + command + ' ' + args.join(' '));
   let result;
-  if (command === 'npm' && process.platform === 'win32') {
-    const comspec = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
-    const commandLine = 'npm.cmd ' + args.map(x => '"' + String(x).replace(/"/g, '\\"') + '"').join(' ');
-    result = spawnSync(comspec, ['/d', '/s', '/c', commandLine], { stdio: 'inherit', ...options });
+  if (command === 'npm') {
+    // Invoke npm's JavaScript entry point with the current Node executable.
+    // This avoids Windows npm.cmd / shell resolution entirely.
+    result = spawnSync(process.execPath, [npmCliPath(), ...args], { stdio: 'inherit', ...options });
   } else {
     result = spawnSync(command, args, { stdio: 'inherit', ...options });
   }
@@ -102,9 +111,9 @@ async function main() {
   }
   run('npm', ['install', '--omit=dev'], { cwd: ROOT });
   console.log('\n[FENNARK] Applying compatible dependency security fixes...');
-  const fix = spawnSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', 'npm.cmd audit fix --omit=dev'], { cwd: ROOT, stdio: 'inherit' });
+  const fix = spawnSync(process.execPath, [npmCliPath(), 'audit', 'fix', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
   if (fix.error) throw new Error('Could not launch npm audit fix: ' + fix.error.message);
-  const audit = spawnSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', 'npm.cmd audit --omit=dev'], { cwd: ROOT, stdio: 'inherit' });
+  const audit = spawnSync(process.execPath, [npmCliPath(), 'audit', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
   if (audit.status !== 0) console.warn('[FENNARK] npm audit still reports advisories. Review them before production use.');
   await installTunnelClient();
   run('npm', ['run', 'install:clients'], { cwd: ROOT });
