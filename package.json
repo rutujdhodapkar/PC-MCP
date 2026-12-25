@@ -1,19 +1,20 @@
 {
   "name": "fennark-pc-bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "A user-controlled local MCP bridge for Windows AI clients.",
+  "description": "A user-controlled local MCP bridge for Windows AI clients, with ChatGPT Secure MCP Tunnel support.",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "dashboard": "node src/dashboard.js",
-    "install:clients": "node src/connect-clients.js"
+    "start": "node src/cli.js",
+    "cli": "node src/cli.js",
+    "install:clients": "node src/connect-clients.js",
+    "audit": "npm audit --omit=dev"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^3.25.0"
   }
 }
