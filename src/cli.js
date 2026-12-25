@@ -62,8 +62,13 @@ async function sessionHost() {
   fs.mkdirSync(localRoot, { recursive: true });
   if (fs.existsSync(lockPath)) {
     let oldPid = 0;
-    try { oldPid = Number(fs.readFileSync(lockPath, 'utf8').trim()); } catch {}
-    if (isPidAlive(oldPid)) {
+    let oldSessionFresh = false;
+    try {
+      oldPid = Number(fs.readFileSync(lockPath, 'utf8').trim());
+      const oldState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      oldSessionFresh = Number.isFinite(oldState.heartbeat) && Date.now() - oldState.heartbeat < 10000;
+    } catch {}
+    if (oldSessionFresh && isPidAlive(oldPid)) {
       console.error('A Fennark session is already running on this PC (PID ' + oldPid + ').');
       process.exitCode = 1;
       return;
