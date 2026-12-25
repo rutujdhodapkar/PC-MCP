@@ -1,0 +1,12 @@
+{
+  "name": "@fennark/pc-bridge-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "agent": "node src/agent.js",
+    "check": "node --check src/agent.js"
+  },
+  "dependencies": {}
+}
