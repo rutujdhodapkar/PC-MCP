@@ -41,7 +41,7 @@ const deviceAuth = async req => {
  return d?.kind==='device'&&!d.revokedAt&&eq(d.tokenHash,hash(token))?d:null;
 };
 const requireUser = req => { const u=userOf(req); return u?.sub?u:null; };
-const ownerDevice = async (deviceId, user) => { const d=await read(deviceId,device.sub); return d?.kind==='device'&&d.ownerId===user.sub&&!d.revokedAt?d:null; };
+const ownerDevice = async (deviceId, user) => { const d=await read(deviceId,deviceId); return d?.kind==='device'&&d.ownerId===user.sub&&!d.revokedAt?d:null; };
 const audit = async (ownerId, action, detail={}) => put({id:id('audit_'),pk:ownerId,kind:'audit',ownerId,action,detail,at:new Date().toISOString()});
 const tools = [
  {name:'pc_list_devices',description:'List PCs linked to the signed-in Fennark account and their last heartbeat.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
