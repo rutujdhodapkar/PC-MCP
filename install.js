@@ -109,12 +109,15 @@ async function main() {
     if (fs.existsSync(ROOT)) throw new Error('Install folder exists but is not a Git repository: ' + ROOT);
     run('git', ['clone', REPO, ROOT]);
   }
-  run('npm', ['install', '--omit=dev'], { cwd: ROOT });
-  console.log('\n[FENNARK] Applying compatible dependency security fixes...');
-  const fix = spawnSync(process.execPath, [npmCliPath(), 'audit', 'fix', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
-  if (fix.error) throw new Error('Could not launch npm audit fix: ' + fix.error.message);
+  if (fs.existsSync(path.join(ROOT, 'node_modules', '@modelcontextprotocol', 'sdk'))) {
+    console.log('\n[FENNARK] Dependencies already installed; skipping npm install.');
+  } else {
+    run('npm', ['install', '--omit=dev'], { cwd: ROOT });
+  }
+  console.log('\n[FENNARK] Checking dependency security (no forced upgrades)...');
   const audit = spawnSync(process.execPath, [npmCliPath(), 'audit', '--omit=dev'], { cwd: ROOT, stdio: 'inherit' });
-  if (audit.status !== 0) console.warn('[FENNARK] npm audit still reports advisories. Review them before production use.');
+  if (audit.error) console.warn('[FENNARK] Could not launch npm audit: ' + audit.error.message);
+  if (audit.status !== 0) console.warn('[FENNARK] npm audit reports advisories. Not applying --force; inspect with npm audit.');
   await installTunnelClient();
   run('npm', ['run', 'install:clients'], { cwd: ROOT });
   spawnSync('schtasks.exe', ['/Delete', '/TN', 'FennarkPCBridgeDashboard', '/F'], { stdio: 'ignore' });
